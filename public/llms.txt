@@ -166,3 +166,4 @@
 ### Contributing
 
 - [Docs Contributor Guide](https://docs.catalystctl.com/contributing/docs/): How to edit, validate, and publish Catalyst documentation.
+- [Open Source & Credits](https://docs.catalystctl.com/contributing/open-source/): The open source projects Catalyst is built on, the license each ships under, and links to their upstream homes — plus why we publish this page.

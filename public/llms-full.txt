@@ -9,7 +9,7 @@ Site: https://docs.catalystctl.com/
 Index: https://docs.catalystctl.com/llms.txt
 API contract: https://docs.catalystctl.com/openapi.json
 Latest page verification: 2026-11-20
-Pages: 71
+Pages: 72
 
 ---
 
@@ -678,13 +678,12 @@ risky change — updates, new plugins, world edits, reinstalls.
    the list is empty).
 2. Optionally give it a name, for example `before-1.21-update`. Leave it blank
    and the panel generates one from the current timestamp.
-3. Leave **Compress backup (gzip)** checked unless you need a plain archive.
+3. If you hold the `backup.pin` permission, **Ignore limit** pins the backup:
+   it is exempt from the retention rules and is never deleted automatically
+   (see [Pin a backup](#pin-a-backup)).
+4. Leave **Compress backup (gzip)** checked unless you need a plain archive.
    Unchecking it writes an uncompressed `.tar`, which is faster to create and
    restore but larger on disk and slower to transfer.
-4. If your administrator enabled a secondary backup drive, **Copy to the
-   secondary drive** appears. Tick it to keep a second copy on that drive as
-   well; the row shows a **Secondary drive** badge once the copy lands. The
-   option only applies to **Local** and **Stream** storage.
 5. Select **Create backup** and wait for the status to reach **Completed**
    before stopping the server or changing files.
 
@@ -712,8 +711,7 @@ Restore overwrites the server's current files. When in doubt, back up the
 
 - **Download** saves the snapshot as a `.tar.gz`, or a `.tar` for an
   uncompressed backup. Keep critical backups off-site: a backup on the same node
-  does not survive node loss. When the node is offline and the backup has a
-  secondary-drive copy, the download is served from that copy instead.
+  does not survive node loss.
 - **Delete** removes a snapshot. The confirmation names the backup and warns
   that the action cannot be undone.
 
@@ -746,6 +744,24 @@ SFTP credentials additionally needs admin or node-manage access.
 - **Save settings** applies the change.
 
 A background job enforces these rules about every six hours.
+Backups that fall outside the rules are deleted automatically. To keep a backup
+forever, pin it: pinned backups are exempt.
+
+## Pin a backup
+
+Pinning exempts a backup from the retention rules above: the cleanup job never
+deletes it, and it does not count toward **Keep last N**. Use it for release
+snapshots or before a big migration.
+
+- When creating a backup, check **Ignore limit** (only shown when you hold the
+  `backup.pin` permission).
+- To pin or unpin an existing backup, use the **Pin** / **Unpin** action in the
+  list. A **Pinned** badge marks pinned backups.
+
+Pinning needs the `backup.pin` permission, which an administrator grants through
+a role. It is deliberately not implied by owning the server, because it bypasses
+the retention limit. Pinned backups still count against the storage allocation
+and can always be deleted by hand.
 
 When the server has no provider allocation, the tab warns: *"Provider backup
 allocation is not available for this server. Local and Stream storage modes
@@ -3584,54 +3600,26 @@ With **local** or **stream** storage and no **backup allocation**, the create
 call fails `403` — *Backup allocation disabled. Configure S3 or SFTP to enable
 backups.* **S3** and **SFTP** servers skip that quota entirely.
 
+- **Storage mode** — **Local**, **S3**, **SFTP**, or **Stream
+  (backend-local)**; per-server settings override the `.env` default.
+- **Keep last N** and **Max age (days)** — retention; a backup is pruned when
+  either limit is exceeded (`0` means unlimited). A backup pinned with the
+  `backup.pin` permission is exempt from both rules and does not count toward
+  **Keep last N**.
+- **Create backup**, **Restore**, and **Delete** back up or roll back files.
+  Restoring requires the server to be stopped.
+- **backup.pin** — grant through a role to let a user pin backups so the
+  retention job never prunes them. Owners do not hold it implicitly.
+
 Pinning needs the `backup.pin` permission (**Pin backups (ignore retention
 limit)** in the role editor). Server ownership does not imply it: grant it
 through a role ([roles](/admin/roles/)) or to an individual
 [subuser](/users/subusers/); `admin.write` and `*` satisfy it too.
 
-## 4. Secondary drive (an extra local copy)
-
-When backup storage lives on the same disk as everything else, a node or disk
-loss takes the archives with it. **Admin → System → Secondary backup drive**
-adds a second, panel-wide destination — typically a separately mounted disk —
-that a finished backup can be copied to.
-
-- **Enable the secondary drive for new backups** is the master switch. Off is
-  the default, and with it off the option is hidden in the create dialog and
-  the API rejects requests that ask for it.
-- **Directory** is an absolute path on the panel host, e.g.
-  `/mnt/backup-drive/catalyst`. The directory must already exist; the panel
-  never creates it, so an unmounted drive cannot silently fill the root
-  filesystem. It must be at least two levels deep and must not overlap
-  `BACKUP_DIR`, `BACKUP_STREAM_DIR`, `BACKUP_TRANSFER_DIR` or the server data
-  directory.
-- Saving with **Enable** ticked validates the path immediately and fails the
-  save if the directory is missing, relative, contains `..`, or overlaps a
-  managed directory.
-
-With the drive enabled, each owner can tick **Copy to the secondary drive** when
-creating a backup. The archive is written to a temporary file inside the
-destination and renamed into place once complete, so a half-written copy is
-never exposed. Copies apply to **Local** and **Stream** storage; S3 and SFTP
-already store off the panel host.
-
-The copy is an extra copy, never a replacement: a failed copy is recorded on the
-backup row (and shown as a **Secondary drive copy failed** badge) while the
-primary archive stays untouched. Deleting a backup removes its secondary copy
-too. Downloading a backup whose node is offline falls back to the secondary copy.
-
-Backup paths are re-validated against the canonical (resolved) destination
-directory on every create, read and delete, and symbolic links are refused, so a
-crafted backup name or stored metadata value cannot escape the configured
-directory. Only an administrator with `admin.write` can read or change the
-setting; everyone else only learns whether the option is available.
-
 ## Rules
 
 1. **3-2-1:** three copies, two media, one off-site — for the database at least.
-   Server backups stored on the same node die with the node; a correctly
-   configured secondary drive is the cheapest second copy, but it still sits in
-   the same machine room.
+   Server backups stored on the same node die with the node.
 2. **Encrypt off-site copies.** Backups contain credentials and private player
    data.
 3. **Monitor failures.** A backup task that has errored for a month is the same
@@ -4715,10 +4703,13 @@ instead.
 | License validation | Vendor-owned license checks and encrypted payloads |
 | Plugin-to-plugin calls | Named functions another plugin can invoke |
 
-Plugins run **in the panel process**. A thrown error in your code can take the
-backend down with it. There is no worker isolation to rely on: isolation is not
-implemented, so a manifest that declares `"runtime": "isolated"` is refused at
-load time instead of running in-process.
+By default plugins run **in the panel process** with full trust: a thrown error
+in your code can take the backend down with it, and the code can read the
+panel's database connection and secrets. Setting `"runtime": "isolated"` runs
+the backend entry in a worker thread on the panel host instead. The worker
+starts with an empty environment, so it cannot read `DATABASE_URL` or the auth
+secrets, but it still has native file, network and process access with the
+panel's OS privileges. The enable dialog discloses whichever model applies.
 
 ## The pieces
 
@@ -5109,7 +5100,7 @@ A plugin that fails validation does not load.
 | `events` | no | Map of event name → `{ "payload": object, "description"?: string }`. |
 | `authProviders` | no | Up to 8 sign-in buttons. See [Sign-in plugins](/api/plugins/auth/). |
 | `storageEngine` | no | `"legacy"` (default) or `"dedicated"`. See [Data](/api/plugins/data/). |
-| `runtime` | no | `"legacy"` (default) or `"isolated"`. Isolation is not implemented: a plugin that declares `"isolated"` is refused at load time (`isolated plugin execution is unavailable`), so leave the field unset. |
+| `runtime` | no | `"legacy"` (default) or `"isolated"`. `"isolated"` runs the backend entry in a worker thread with an empty environment (no panel secrets or database connection) but native file, network and process access. It requires a `backend.entry`; a plugin that declares `"isolated"` without one is refused at load time. |
 | `licensing` | no | Vendor-owned licensing declaration. Presence of the block declares the phone-home and is disclosed before enable. `licenseServer` is required inside it. See [Plugin licensing](/api/plugins/licensing/). |
 
 Unknown top-level keys are stripped by the schema. Do not hide required
@@ -5715,9 +5706,19 @@ server's stored status, and the component renders even when the metrics stream
 is down — it is not gated on a live reading. The slot mounts only once the
 server record has loaded.
 
+Match the host readings (`type-overline` label, `type-numeric text-data`
+value, 1px meter) so the row stays one unit; `backup-gauge` is the reference
+implementation.
+
 [discord-oauth](https://github.com/catalystctl/catalyst-plugins/tree/main/discord-oauth)
-uses `profile-connections` for its link/unlink card. Any other slot name is
-accepted, stored, and never mounted — `sidebar-bottom` is one of those.
+uses `profile-connections` for its link/unlink card, and
+[backup-gauge](https://github.com/catalystctl/catalyst-plugins/tree/main/backup-gauge)
+uses `server-header-stats`. Any other slot name is accepted, stored, and never
+mounted — `sidebar-bottom` is one of those.
+
+Slots render from the plugin store, which bootstraps only for signed-in users
+holding `admin.read` (see [Data & permissions](/api/plugins/data/)). A slot
+component therefore appears for admins, not for every server owner.
 
 ### Who sees your UI
 
@@ -6004,7 +6005,11 @@ acceptance when any of these is true:
 | `permissions_grew` | The manifest declares a permission the accepted snapshot does not cover |
 | `disclaimer_updated` | The panel disclaimer text version changed |
 
-The enable body is `{ "enabled": true, "safety": { "disclaimerVersion": "1" } }`.
+The enable body is `{ "enabled": true, "safety": { "disclaimerVersion": "2" } }`.
+Version 2 corrected the execution-trust text for worker-runtime plugins, so
+plugins accepted under version 1 must be accepted again before they can be
+re-enabled.
+
 When consent is missing the panel responds `409` with `code:
 "SAFETY_CONSENT_REQUIRED"` and the permission list the dialog renders. The
 panel UI sends this; call it yourself only if you are driving enable through
@@ -7516,3 +7521,292 @@ Pull requests get preview deployments. Deployment details: `DEPLOYMENT.md`.
 
 - [API reference](/api/reference/) — the generated endpoint reference this page regenerates.
 - [Catalyst repository](https://github.com/catalystctl/catalyst) — the product source the docs describe.
+
+---
+
+# Open Source & Credits
+
+URL: https://docs.catalystctl.com/contributing/open-source/
+Audience: developer
+Last verified: 2026-09-29
+
+**Last updated:** 2026-09-29
+
+Catalyst is a game-server control panel assembled almost entirely from open
+source software. This page lists the projects we build on, the role each one
+plays, the license it ships under, and a link to its upstream home.
+
+## Why this page exists
+
+- **Credit where it is due.** Every feature in Catalyst — the API, the panel,
+  the node agent, these docs — stands on other people's work. Naming those
+  projects and linking to them is the least we owe them.
+- **Licensing transparency.** Operators, packagers, and plugin authors should
+  be able to see what ships with Catalyst and under which terms, including the
+  handful of components that are source-available rather than OSI open source.
+- **Send people upstream.** If something here is useful to you, follow the link,
+  star the project, report a bug, sponsor it, or contribute. That is the whole
+  point of this page.
+
+Catalyst itself is licensed under the **GNU General Public License v3.0**. The
+canonical, always-current copy of this list lives in the repository as
+[`ATTRIBUTIONS.md`](https://github.com/catalystctl/catalyst/blob/main/ATTRIBUTIONS.md).
+
+## How to read this page
+
+- Tables cover **direct dependencies and the infrastructure Catalyst ships or
+  deploys**, not every transitive package. For the complete graph, run
+  `pnpm licenses list` and `cargo license` in a checkout.
+- Licenses are the ones declared by each project at the time of the last update
+  above. The authoritative source is always the upstream project.
+- Entries marked **source-available** are not OSI-approved open source. Today
+  that is Redis 7.x, which the bundled stack pins.
+- Versions are intentionally omitted: the manifests (`package.json`,
+  `Cargo.toml`, `docker-compose.yml`) and lockfiles are the source of truth.
+
+## Platform & infrastructure
+
+Runtime, database, and network services the panel and nodes are deployed on.
+
+| Project | Role in Catalyst | License | Upstream |
+| --- | --- | --- | --- |
+| Linux kernel | Host operating system for the panel and nodes | GPL-2.0-only | https://kernel.org/ |
+| Docker Engine (Moby) | Container runtime for game servers and the panel stack | Apache-2.0 | https://github.com/moby/moby |
+| containerd | Container runtime the node agent drives over gRPC | Apache-2.0 | https://github.com/containerd/containerd |
+| Docker Compose | Orchestrates the bundled panel stack | Apache-2.0 | https://github.com/docker/compose |
+| Podman | Alternative container runtime the installer can target | Apache-2.0 | https://github.com/containers/podman |
+| PostgreSQL | Primary database, accessed through Prisma | PostgreSQL License | https://github.com/postgres/postgres |
+| Redis | Cache, queues, and realtime pub/sub | RSALv2 / SSPLv1 (**source-available**) | https://github.com/redis/redis |
+| Caddy | Optional automatic-HTTPS reverse proxy overlay | Apache-2.0 | https://github.com/caddyserver/caddy |
+| Traefik | Optional reverse proxy overlay | MIT | https://github.com/traefik/traefik |
+| nginx | Serves the built panel frontend and backs the reverse-proxy template | BSD-2-Clause | https://github.com/nginx/nginx |
+| Alpine Linux | Base image for the panel containers | MIT (plus per-package licenses) | https://alpinelinux.org/ |
+| Ubuntu | Base image for the containerized node agent | Multiple (GPL and others) | https://ubuntu.com/ |
+| OpenSSL | Secret and key generation in the installer, TLS support | Apache-2.0 | https://github.com/openssl/openssl |
+| Node.js | Runtime for the backend, frontend build, and docs site | MIT | https://github.com/nodejs/node |
+| Rust | Toolchain that compiles the node agent | MIT OR Apache-2.0 | https://github.com/rust-lang/rust |
+| pnpm | Package manager for the monorepo | MIT | https://github.com/pnpm/pnpm |
+
+## AI-assisted review & automation
+
+| Project | Role in Catalyst | License | Upstream |
+| --- | --- | --- | --- |
+| Pullfrog | Runs our AI PR review and repo automation from GitHub Actions | MIT | https://github.com/pullfrog/pullfrog |
+
+Pullfrog is a model-agnostic, **BYOK** ("bring your own key") GitHub bot: it is
+not tied to one model vendor and it runs inside our own Actions runners. We wire
+it up in the
+[`pullfrog.yml` workflow](https://github.com/catalystctl/catalyst/blob/main/.github/workflows/pullfrog.yml)
+and supply provider credentials from GitHub Actions secrets — Anthropic, OpenAI,
+Google, xAI, DeepSeek, Moonshot, OpenRouter, OpenCode, and OpenAI-compatible
+endpoints are all supported. The keys stay in our repository secrets; Pullfrog
+mints a short-lived, auto-revoked GitHub token for each run and never needs
+standing write access. Because the action wraps vanilla coding agents, every
+review reads the same `AGENTS.md` and repository configuration our contributors
+use locally.
+
+## Backend dependencies
+
+The Fastify 5 + Prisma 7 panel API. Direct runtime dependencies.
+
+| Project | Role in Catalyst | License | Upstream |
+| --- | --- | --- | --- |
+| Fastify | HTTP server framework | MIT | https://github.com/fastify/fastify |
+| @fastify/compress | Response compression | MIT | https://github.com/fastify/fastify-compress |
+| @fastify/cors | CORS handling | MIT | https://github.com/fastify/fastify-cors |
+| @fastify/helmet | Security headers | MIT | https://github.com/fastify/fastify-helmet |
+| @fastify/multipart | File uploads | MIT | https://github.com/fastify/fastify-multipart |
+| @fastify/rate-limit | API rate limiting | MIT | https://github.com/fastify/fastify-rate-limit |
+| @fastify/swagger | OpenAPI generation | MIT | https://github.com/fastify/fastify-swagger |
+| @fastify/swagger-ui | Serves the generated API reference | MIT | https://github.com/fastify/fastify-swagger-ui |
+| @fastify/websocket | Console and realtime WebSocket routes | MIT | https://github.com/fastify/fastify-websocket |
+| Prisma | ORM, schema, and migrations | Apache-2.0 | https://github.com/prisma/prisma |
+| @prisma/client | Generated database client | Apache-2.0 | https://github.com/prisma/prisma |
+| @prisma/adapter-pg | Prisma driver adapter for PostgreSQL | Apache-2.0 | https://github.com/prisma/prisma |
+| node-postgres (pg) | PostgreSQL driver | MIT | https://github.com/brianc/node-postgres |
+| better-auth | Authentication and sessions | MIT | https://github.com/better-auth/better-auth |
+| @better-auth/passkey | WebAuthn passkey sign-in | MIT | https://github.com/better-auth/better-auth |
+| SimpleWebAuthn | WebAuthn server verification | MIT | https://github.com/MasterKale/SimpleWebAuthn |
+| Zod | Runtime request/response validation | MIT | https://github.com/colinhacks/zod |
+| zod-to-json-schema | Converts Zod schemas into the OpenAPI document | ISC | https://github.com/StefanTerdell/zod-to-json-schema |
+| AWS SDK for JavaScript v3 | S3-compatible backup storage | Apache-2.0 | https://github.com/aws/aws-sdk-js-v3 |
+| archiver | Builds backup archives | MIT | https://github.com/archiverjs/node-archiver |
+| chokidar | Watches template and plugin directories | MIT | https://github.com/paulmillr/chokidar |
+| cron-parser | Parses scheduled-task expressions | MIT | https://github.com/harrisiirak/cron-parser |
+| node-cron | Runs scheduled tasks | ISC | https://github.com/node-cron/node-cron |
+| dotenv | Loads `.env` configuration | BSD-2-Clause | https://github.com/motdotla/dotenv |
+| extract-zip | Extracts template and plugin archives | BSD-2-Clause | https://github.com/maxogden/extract-zip |
+| mysql2 | MySQL/MariaDB database-host support | MIT | https://github.com/sidorares/node-mysql2 |
+| nanoid | Short unique identifiers | MIT | https://github.com/ai/nanoid |
+| node-fetch | HTTP client for provider and webhook calls | MIT | https://github.com/node-fetch/node-fetch |
+| Nodemailer | Sends account and alert email | MIT-0 | https://github.com/nodemailer/nodemailer |
+| pino | Structured logging | MIT | https://github.com/pinojs/pino |
+| pino-pretty | Human-readable logs in development | MIT | https://github.com/pinojs/pino-pretty |
+| ssh2 | SFTP and SSH integration | MIT | https://github.com/mscdex/ssh2 |
+| uuid | UUID generation | MIT | https://github.com/uuidjs/uuid |
+
+## Frontend dependencies
+
+The React 19 + Vite + Tailwind 4 panel. Direct runtime dependencies.
+
+| Project | Role in Catalyst | License | Upstream |
+| --- | --- | --- | --- |
+| React | UI library | MIT | https://github.com/facebook/react |
+| React DOM | DOM renderer | MIT | https://github.com/facebook/react |
+| React Router | Client-side routing | MIT | https://github.com/remix-run/react-router |
+| better-auth | Browser auth client | MIT | https://github.com/better-auth/better-auth |
+| @better-auth/passkey | Passkey sign-in client | MIT | https://github.com/better-auth/better-auth |
+| xterm.js | Web console terminal | MIT | https://github.com/xtermjs/xterm.js |
+| @xterm/addon-fit | Console resize addon | MIT | https://github.com/xtermjs/xterm.js/tree/master/addons/addon-fit |
+| @xterm/addon-search | Console search addon | MIT | https://github.com/xtermjs/xterm.js/tree/master/addons/addon-search |
+| @xterm/addon-web-links | Clickable console links | MIT | https://github.com/xtermjs/xterm.js/tree/master/addons/addon-web-links |
+| @monaco-editor/react | Code editor wrapper for the file browser | MIT | https://github.com/suren-atoyan/monaco-react |
+| Monaco Editor | The code editor itself | MIT | https://github.com/microsoft/monaco-editor |
+| Radix UI Primitives | Accessible dialog, menu, select, tooltip, and other components | MIT | https://github.com/radix-ui/primitives |
+| React Hook Form | Form state management | MIT | https://github.com/react-hook-form/react-hook-form |
+| @hookform/resolvers | Zod validation resolvers for forms | MIT | https://github.com/react-hook-form/resolvers |
+| Motion (Framer Motion) | Animation primitives | MIT | https://github.com/motiondivision/motion |
+| i18next | Internationalization core | MIT | https://github.com/i18next/i18next |
+| react-i18next | React bindings for i18next | MIT | https://github.com/i18next/react-i18next |
+| Recharts | Metrics charts | MIT | https://github.com/recharts/recharts |
+| Sonner | Toast notifications | MIT | https://github.com/emilkowalski/sonner |
+| Zustand | Client state stores | MIT | https://github.com/pmndrs/zustand |
+| Zod | Shared schema validation | MIT | https://github.com/colinhacks/zod |
+| date-fns | Date formatting and math | MIT | https://github.com/date-fns/date-fns |
+| js-yaml | Parses template and plugin YAML | MIT | https://github.com/nodeca/js-yaml |
+| clsx | Conditional class names | MIT | https://github.com/lukeed/clsx |
+| class-variance-authority | Component variant styling | Apache-2.0 | https://github.com/joe-bell/cva |
+| tailwind-merge | Merges Tailwind class lists | MIT | https://github.com/dcastil/tailwind-merge |
+| cmdk | Command palette | MIT | https://github.com/pacocoursey/cmdk |
+| Lucide | Icon set | ISC | https://github.com/lucide-icons/lucide |
+| eventsource | Server-sent events client | MIT | https://github.com/EventSource/eventsource |
+| Tailwind CSS | Styling framework | MIT | https://github.com/tailwindlabs/tailwindcss |
+| Fontsource: DM Sans, JetBrains Mono, Outfit, Oxanium | Self-hosted panel typefaces | OFL-1.1 | https://github.com/fontsource/font-files |
+
+## Node agent dependencies
+
+The Rust agent that runs on every node. Direct dependencies (crates).
+
+| Project | Role in Catalyst | License | Upstream |
+| --- | --- | --- | --- |
+| Tokio | Async runtime | MIT | https://github.com/tokio-rs/tokio |
+| tokio-tungstenite | WebSocket client back to the panel | MIT | https://github.com/snapview/tokio-tungstenite |
+| rustls | TLS implementation | Apache-2.0 OR ISC OR MIT | https://github.com/rustls/rustls |
+| futures | Async combinators | MIT OR Apache-2.0 | https://github.com/rust-lang/futures-rs |
+| Serde | Serialization framework | MIT OR Apache-2.0 | https://github.com/serde-rs/serde |
+| serde_json | JSON encoding | MIT OR Apache-2.0 | https://github.com/serde-rs/json |
+| serde_yaml | YAML configuration | MIT OR Apache-2.0 | https://github.com/dtolnay/serde-yaml |
+| toml | TOML configuration | MIT OR Apache-2.0 | https://github.com/toml-rs/toml |
+| tracing | Structured diagnostics | MIT | https://github.com/tokio-rs/tracing |
+| tracing-subscriber | Log collection and formatting | MIT | https://github.com/tokio-rs/tracing |
+| once_cell | Lazy global state | MIT OR Apache-2.0 | https://github.com/matklad/once_cell |
+| thiserror | Error type derivation | MIT OR Apache-2.0 | https://github.com/dtolnay/thiserror |
+| uuid | Identifier generation | Apache-2.0 OR MIT | https://github.com/uuid-rs/uuid |
+| chrono | Timestamps and durations | MIT OR Apache-2.0 | https://github.com/chronotope/chrono |
+| regex | Log and config parsing | MIT OR Apache-2.0 | https://github.com/rust-lang/regex |
+| sha2 | Content hashing | MIT OR Apache-2.0 | https://github.com/RustCrypto/hashes |
+| aes-gcm | Authenticated encryption of stored secrets | Apache-2.0 OR MIT | https://github.com/RustCrypto/AEADs |
+| rand | Randomness for tokens and keys | MIT OR Apache-2.0 | https://github.com/rust-random/rand |
+| base64 | Base64 encoding | MIT OR Apache-2.0 | https://github.com/marshallpierce/rust-base64 |
+| sysinfo | Host CPU, memory, and disk metrics | MIT | https://github.com/GuillaumeGomez/sysinfo |
+| nix | Unix process, signal, and filesystem APIs | MIT | https://github.com/nix-rust/nix |
+| num_cpus | CPU discovery for resource limits | MIT OR Apache-2.0 | https://github.com/seanmonstar/num_cpus |
+| libc | Low-level system bindings | MIT OR Apache-2.0 | https://github.com/rust-lang/libc |
+| zeroize | Wipes secrets from memory | Apache-2.0 OR MIT | https://github.com/RustCrypto/utils |
+| reqwest | HTTPS client to the panel API | MIT OR Apache-2.0 | https://github.com/seanmonstar/reqwest |
+| containerd-client | containerd gRPC bindings | Apache-2.0 | https://github.com/containerd/rust-extensions |
+| Tonic | gRPC framework | MIT | https://github.com/hyperium/tonic |
+| Prost | Protobuf runtime and codegen | Apache-2.0 | https://github.com/tokio-rs/prost |
+| prost-types | Protobuf well-known types | Apache-2.0 | https://github.com/tokio-rs/prost |
+| russh | SSH server for node SFTP access | Apache-2.0 | https://github.com/warp-tech/russh |
+| russh-sftp | SFTP subsystem | Apache-2.0 | https://github.com/AspectUnk/russh-sftp |
+| ssh-key | SSH key parsing | Apache-2.0 OR MIT | https://github.com/RustCrypto/SSH |
+| anyhow | Application error handling | MIT OR Apache-2.0 | https://github.com/dtolnay/anyhow |
+| async-trait | Async trait methods | MIT OR Apache-2.0 | https://github.com/dtolnay/async-trait |
+| tempfile | Temporary directories in tests | MIT OR Apache-2.0 | https://github.com/Stebalien/tempfile |
+
+## Plugin SDK & MCP server
+
+| Project | Role in Catalyst | License | Upstream |
+| --- | --- | --- | --- |
+| Zod | Schema validation in the plugin SDK and MCP server | MIT | https://github.com/colinhacks/zod |
+| archiver | Packaging helper in the plugin SDK | MIT | https://github.com/archiverjs/node-archiver |
+| MCP TypeScript SDK | Model Context Protocol server implementation | MIT | https://github.com/modelcontextprotocol/typescript-sdk |
+| esbuild | Bundles the MCP server | MIT | https://github.com/evanw/esbuild |
+
+## Documentation site
+
+| Project | Role in Catalyst | License | Upstream |
+| --- | --- | --- | --- |
+| Astro | Static site framework for these docs | MIT | https://github.com/withastro/astro |
+| Starlight | Documentation theme built on Astro | MIT | https://github.com/withastro/starlight |
+| Sharp | Image processing during the docs build | Apache-2.0 | https://github.com/lovell/sharp |
+| Fontsource: DM Sans, JetBrains Mono, Oxanium | Self-hosted docs typefaces | OFL-1.1 | https://github.com/fontsource/font-files |
+
+## Build, test & release tooling
+
+Development-only dependencies shared across the monorepo.
+
+| Project | Role in Catalyst | License | Upstream |
+| --- | --- | --- | --- |
+| TypeScript | Type system and compiler | Apache-2.0 | https://github.com/microsoft/TypeScript |
+| DefinitelyTyped (`@types/*`) | Community type definitions | MIT | https://github.com/DefinitelyTyped/DefinitelyTyped |
+| Vite | Frontend dev server and bundler | MIT | https://github.com/vitejs/vite |
+| @vitejs/plugin-react | React integration for Vite | MIT | https://github.com/vitejs/vite-plugin-react |
+| Vitest | Unit test runner | MIT | https://github.com/vitest-dev/vitest |
+| @vitest/coverage-v8 | Coverage reporting | MIT | https://github.com/vitest-dev/vitest |
+| Playwright | End-to-end and screenshot tests | Apache-2.0 | https://github.com/microsoft/playwright |
+| Testing Library (react, jest-dom) | Component testing | MIT | https://github.com/testing-library/react-testing-library |
+| jsdom | DOM environment for tests | MIT | https://github.com/jsdom/jsdom |
+| ESLint | Linting | MIT | https://github.com/eslint/eslint |
+| @eslint/js | ESLint core configs | MIT | https://github.com/eslint/eslint |
+| typescript-eslint | TypeScript lint rules | MIT | https://github.com/typescript-eslint/typescript-eslint |
+| globals | Environment global definitions for ESLint | MIT | https://github.com/sindresorhus/globals |
+| eslint-config-prettier | Disables formatting rules that conflict with Prettier | MIT | https://github.com/prettier/eslint-config-prettier |
+| eslint-plugin-react-hooks | React hooks lint rules | MIT | https://github.com/facebook/react |
+| eslint-plugin-react-refresh | Fast-refresh lint rules | MIT | https://github.com/ArnaudBarre/eslint-plugin-react-refresh |
+| Prettier | Code formatting | MIT | https://github.com/prettier/prettier |
+| tsx | Runs TypeScript scripts and the dev server | MIT | https://github.com/privatenumber/tsx |
+| Husky | Git hooks | MIT | https://github.com/typicode/husky |
+| commitlint | Enforces conventional commit messages | MIT | https://github.com/conventional-changelog/commitlint |
+| i18next-cli | Extracts and verifies translation catalogs | MIT | https://github.com/i18next/i18next-cli |
+| PostCSS | CSS transformation pipeline | MIT | https://github.com/postcss/postcss |
+| Autoprefixer | Vendor prefixing | MIT | https://github.com/postcss/autoprefixer |
+| @tailwindcss/postcss | Tailwind PostCSS plugin | MIT | https://github.com/tailwindlabs/tailwindcss |
+| tailwindcss-animate | Animation utilities for Tailwind | MIT | https://github.com/jamiebuilds/tailwindcss-animate |
+| rollup-plugin-visualizer | Bundle size analysis | MIT | https://github.com/btd/rollup-plugin-visualizer |
+
+## GitHub Actions
+
+| Action | Role in Catalyst | License | Upstream |
+| --- | --- | --- | --- |
+| actions/checkout | Checks out the repository in CI | MIT | https://github.com/actions/checkout |
+| actions/cache | Caches dependencies between runs | MIT | https://github.com/actions/cache |
+| actions/upload-artifact | Uploads build and test artifacts | MIT | https://github.com/actions/upload-artifact |
+| actions/github-script | Scripted GitHub API steps | MIT | https://github.com/actions/github-script |
+| actions/attest-build-provenance | Signs release build provenance | MIT | https://github.com/actions/attest-build-provenance |
+| docker/setup-buildx-action | Sets up Buildx for image builds | Apache-2.0 | https://github.com/docker/setup-buildx-action |
+| docker/login-action | Authenticates to GHCR | Apache-2.0 | https://github.com/docker/login-action |
+| docker/build-push-action | Builds and pushes panel and agent images | Apache-2.0 | https://github.com/docker/build-push-action |
+| docker/metadata-action | Derives image tags and labels | Apache-2.0 | https://github.com/docker/metadata-action |
+| pnpm/action-setup | Installs the pnpm version CI uses | MIT | https://github.com/pnpm/action-setup |
+| dtolnay/rust-toolchain | Installs the Rust toolchain for the agent | MIT | https://github.com/dtolnay/rust-toolchain |
+| softprops/action-gh-release | Publishes GitHub releases | MIT | https://github.com/softprops/action-gh-release |
+| ossf/scorecard-action | OpenSSF Scorecard supply-chain checks | Apache-2.0 | https://github.com/ossf/scorecard-action |
+| zizmorcore/zizmor-action | Audits workflow files for security issues | MIT | https://github.com/zizmorcore/zizmor-action |
+| SocketDev/action | Dependency supply-chain scanning | MIT | https://github.com/SocketDev/action |
+
+## Supporting the projects
+
+The most valuable thing you can do with this list is use it. Pick a project
+Catalyst relies on and give something back:
+
+- **Star and share** the repositories above.
+- **Report bugs upstream** when you find a genuine defect in a dependency.
+- **Contribute** code, docs, or translations — many of these projects are
+  maintained by a handful of people.
+- **Sponsor** maintainers through the funding links on their repositories.
+
+If you believe a project is missing from this page, or a license here is wrong,
+open an issue or a pull request against
+[catalystctl/catalyst](https://github.com/catalystctl/catalyst).
