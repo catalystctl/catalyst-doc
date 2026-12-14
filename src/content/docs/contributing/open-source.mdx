@@ -1,0 +1,298 @@
+---
+title: Open Source & Credits
+description: The open source projects Catalyst is built on, the license each ships under, and links to their upstream homes — plus why we publish this page.
+audience:
+  - developer
+features:
+  - contributing
+sources:
+  - ATTRIBUTIONS.md
+  - package.json
+  - catalyst-backend/package.json
+  - catalyst-frontend/package.json
+  - catalyst-agent/Cargo.toml
+  - catalyst-docker/docker-compose.yml
+  - .github/workflows/pullfrog.yml
+last_verified: '2026-09-29'
+---
+
+**Last updated:** 2026-09-29
+
+Catalyst is a game-server control panel assembled almost entirely from open
+source software. This page lists the projects we build on, the role each one
+plays, the license it ships under, and a link to its upstream home.
+
+## Why this page exists
+
+- **Credit where it is due.** Every feature in Catalyst — the API, the panel,
+  the node agent, these docs — stands on other people's work. Naming those
+  projects and linking to them is the least we owe them.
+- **Licensing transparency.** Operators, packagers, and plugin authors should
+  be able to see what ships with Catalyst and under which terms, including the
+  handful of components that are source-available rather than OSI open source.
+- **Send people upstream.** If something here is useful to you, follow the link,
+  star the project, report a bug, sponsor it, or contribute. That is the whole
+  point of this page.
+
+Catalyst itself is licensed under the **GNU General Public License v3.0**. The
+canonical, always-current copy of this list lives in the repository as
+[`ATTRIBUTIONS.md`](https://github.com/catalystctl/catalyst/blob/main/ATTRIBUTIONS.md).
+
+## How to read this page
+
+- Tables cover **direct dependencies and the infrastructure Catalyst ships or
+  deploys**, not every transitive package. For the complete graph, run
+  `pnpm licenses list` and `cargo license` in a checkout.
+- Licenses are the ones declared by each project at the time of the last update
+  above. The authoritative source is always the upstream project.
+- Entries marked **source-available** are not OSI-approved open source. Today
+  that is Redis 7.x, which the bundled stack pins.
+- Versions are intentionally omitted: the manifests (`package.json`,
+  `Cargo.toml`, `docker-compose.yml`) and lockfiles are the source of truth.
+
+## Platform & infrastructure
+
+Runtime, database, and network services the panel and nodes are deployed on.
+
+| Project | Role in Catalyst | License | Upstream |
+| --- | --- | --- | --- |
+| Linux kernel | Host operating system for the panel and nodes | GPL-2.0-only | https://kernel.org/ |
+| Docker Engine (Moby) | Container runtime for game servers and the panel stack | Apache-2.0 | https://github.com/moby/moby |
+| containerd | Container runtime the node agent drives over gRPC | Apache-2.0 | https://github.com/containerd/containerd |
+| Docker Compose | Orchestrates the bundled panel stack | Apache-2.0 | https://github.com/docker/compose |
+| Podman | Alternative container runtime the installer can target | Apache-2.0 | https://github.com/containers/podman |
+| PostgreSQL | Primary database, accessed through Prisma | PostgreSQL License | https://github.com/postgres/postgres |
+| Redis | Cache, queues, and realtime pub/sub | RSALv2 / SSPLv1 (**source-available**) | https://github.com/redis/redis |
+| Caddy | Optional automatic-HTTPS reverse proxy overlay | Apache-2.0 | https://github.com/caddyserver/caddy |
+| Traefik | Optional reverse proxy overlay | MIT | https://github.com/traefik/traefik |
+| nginx | Serves the built panel frontend and backs the reverse-proxy template | BSD-2-Clause | https://github.com/nginx/nginx |
+| Alpine Linux | Base image for the panel containers | MIT (plus per-package licenses) | https://alpinelinux.org/ |
+| Ubuntu | Base image for the containerized node agent | Multiple (GPL and others) | https://ubuntu.com/ |
+| OpenSSL | Secret and key generation in the installer, TLS support | Apache-2.0 | https://github.com/openssl/openssl |
+| Node.js | Runtime for the backend, frontend build, and docs site | MIT | https://github.com/nodejs/node |
+| Rust | Toolchain that compiles the node agent | MIT OR Apache-2.0 | https://github.com/rust-lang/rust |
+| pnpm | Package manager for the monorepo | MIT | https://github.com/pnpm/pnpm |
+
+## AI-assisted review & automation
+
+| Project | Role in Catalyst | License | Upstream |
+| --- | --- | --- | --- |
+| Pullfrog | Runs our AI PR review and repo automation from GitHub Actions | MIT | https://github.com/pullfrog/pullfrog |
+
+Pullfrog is a model-agnostic, **BYOK** ("bring your own key") GitHub bot: it is
+not tied to one model vendor and it runs inside our own Actions runners. We wire
+it up in the
+[`pullfrog.yml` workflow](https://github.com/catalystctl/catalyst/blob/main/.github/workflows/pullfrog.yml)
+and supply provider credentials from GitHub Actions secrets — Anthropic, OpenAI,
+Google, xAI, DeepSeek, Moonshot, OpenRouter, OpenCode, and OpenAI-compatible
+endpoints are all supported. The keys stay in our repository secrets; Pullfrog
+mints a short-lived, auto-revoked GitHub token for each run and never needs
+standing write access. Because the action wraps vanilla coding agents, every
+review reads the same `AGENTS.md` and repository configuration our contributors
+use locally.
+
+## Backend dependencies
+
+The Fastify 5 + Prisma 7 panel API. Direct runtime dependencies.
+
+| Project | Role in Catalyst | License | Upstream |
+| --- | --- | --- | --- |
+| Fastify | HTTP server framework | MIT | https://github.com/fastify/fastify |
+| @fastify/compress | Response compression | MIT | https://github.com/fastify/fastify-compress |
+| @fastify/cors | CORS handling | MIT | https://github.com/fastify/fastify-cors |
+| @fastify/helmet | Security headers | MIT | https://github.com/fastify/fastify-helmet |
+| @fastify/multipart | File uploads | MIT | https://github.com/fastify/fastify-multipart |
+| @fastify/rate-limit | API rate limiting | MIT | https://github.com/fastify/fastify-rate-limit |
+| @fastify/swagger | OpenAPI generation | MIT | https://github.com/fastify/fastify-swagger |
+| @fastify/swagger-ui | Serves the generated API reference | MIT | https://github.com/fastify/fastify-swagger-ui |
+| @fastify/websocket | Console and realtime WebSocket routes | MIT | https://github.com/fastify/fastify-websocket |
+| Prisma | ORM, schema, and migrations | Apache-2.0 | https://github.com/prisma/prisma |
+| @prisma/client | Generated database client | Apache-2.0 | https://github.com/prisma/prisma |
+| @prisma/adapter-pg | Prisma driver adapter for PostgreSQL | Apache-2.0 | https://github.com/prisma/prisma |
+| node-postgres (pg) | PostgreSQL driver | MIT | https://github.com/brianc/node-postgres |
+| better-auth | Authentication and sessions | MIT | https://github.com/better-auth/better-auth |
+| @better-auth/passkey | WebAuthn passkey sign-in | MIT | https://github.com/better-auth/better-auth |
+| SimpleWebAuthn | WebAuthn server verification | MIT | https://github.com/MasterKale/SimpleWebAuthn |
+| Zod | Runtime request/response validation | MIT | https://github.com/colinhacks/zod |
+| zod-to-json-schema | Converts Zod schemas into the OpenAPI document | ISC | https://github.com/StefanTerdell/zod-to-json-schema |
+| AWS SDK for JavaScript v3 | S3-compatible backup storage | Apache-2.0 | https://github.com/aws/aws-sdk-js-v3 |
+| archiver | Builds backup archives | MIT | https://github.com/archiverjs/node-archiver |
+| chokidar | Watches template and plugin directories | MIT | https://github.com/paulmillr/chokidar |
+| cron-parser | Parses scheduled-task expressions | MIT | https://github.com/harrisiirak/cron-parser |
+| node-cron | Runs scheduled tasks | ISC | https://github.com/node-cron/node-cron |
+| dotenv | Loads `.env` configuration | BSD-2-Clause | https://github.com/motdotla/dotenv |
+| extract-zip | Extracts template and plugin archives | BSD-2-Clause | https://github.com/maxogden/extract-zip |
+| mysql2 | MySQL/MariaDB database-host support | MIT | https://github.com/sidorares/node-mysql2 |
+| nanoid | Short unique identifiers | MIT | https://github.com/ai/nanoid |
+| node-fetch | HTTP client for provider and webhook calls | MIT | https://github.com/node-fetch/node-fetch |
+| Nodemailer | Sends account and alert email | MIT-0 | https://github.com/nodemailer/nodemailer |
+| pino | Structured logging | MIT | https://github.com/pinojs/pino |
+| pino-pretty | Human-readable logs in development | MIT | https://github.com/pinojs/pino-pretty |
+| ssh2 | SFTP and SSH integration | MIT | https://github.com/mscdex/ssh2 |
+| uuid | UUID generation | MIT | https://github.com/uuidjs/uuid |
+
+## Frontend dependencies
+
+The React 19 + Vite + Tailwind 4 panel. Direct runtime dependencies.
+
+| Project | Role in Catalyst | License | Upstream |
+| --- | --- | --- | --- |
+| React | UI library | MIT | https://github.com/facebook/react |
+| React DOM | DOM renderer | MIT | https://github.com/facebook/react |
+| React Router | Client-side routing | MIT | https://github.com/remix-run/react-router |
+| better-auth | Browser auth client | MIT | https://github.com/better-auth/better-auth |
+| @better-auth/passkey | Passkey sign-in client | MIT | https://github.com/better-auth/better-auth |
+| xterm.js | Web console terminal | MIT | https://github.com/xtermjs/xterm.js |
+| @xterm/addon-fit | Console resize addon | MIT | https://github.com/xtermjs/xterm.js/tree/master/addons/addon-fit |
+| @xterm/addon-search | Console search addon | MIT | https://github.com/xtermjs/xterm.js/tree/master/addons/addon-search |
+| @xterm/addon-web-links | Clickable console links | MIT | https://github.com/xtermjs/xterm.js/tree/master/addons/addon-web-links |
+| @monaco-editor/react | Code editor wrapper for the file browser | MIT | https://github.com/suren-atoyan/monaco-react |
+| Monaco Editor | The code editor itself | MIT | https://github.com/microsoft/monaco-editor |
+| Radix UI Primitives | Accessible dialog, menu, select, tooltip, and other components | MIT | https://github.com/radix-ui/primitives |
+| React Hook Form | Form state management | MIT | https://github.com/react-hook-form/react-hook-form |
+| @hookform/resolvers | Zod validation resolvers for forms | MIT | https://github.com/react-hook-form/resolvers |
+| Motion (Framer Motion) | Animation primitives | MIT | https://github.com/motiondivision/motion |
+| i18next | Internationalization core | MIT | https://github.com/i18next/i18next |
+| react-i18next | React bindings for i18next | MIT | https://github.com/i18next/react-i18next |
+| Recharts | Metrics charts | MIT | https://github.com/recharts/recharts |
+| Sonner | Toast notifications | MIT | https://github.com/emilkowalski/sonner |
+| Zustand | Client state stores | MIT | https://github.com/pmndrs/zustand |
+| Zod | Shared schema validation | MIT | https://github.com/colinhacks/zod |
+| date-fns | Date formatting and math | MIT | https://github.com/date-fns/date-fns |
+| js-yaml | Parses template and plugin YAML | MIT | https://github.com/nodeca/js-yaml |
+| clsx | Conditional class names | MIT | https://github.com/lukeed/clsx |
+| class-variance-authority | Component variant styling | Apache-2.0 | https://github.com/joe-bell/cva |
+| tailwind-merge | Merges Tailwind class lists | MIT | https://github.com/dcastil/tailwind-merge |
+| cmdk | Command palette | MIT | https://github.com/pacocoursey/cmdk |
+| Lucide | Icon set | ISC | https://github.com/lucide-icons/lucide |
+| eventsource | Server-sent events client | MIT | https://github.com/EventSource/eventsource |
+| Tailwind CSS | Styling framework | MIT | https://github.com/tailwindlabs/tailwindcss |
+| Fontsource: DM Sans, JetBrains Mono, Outfit, Oxanium | Self-hosted panel typefaces | OFL-1.1 | https://github.com/fontsource/font-files |
+
+## Node agent dependencies
+
+The Rust agent that runs on every node. Direct dependencies (crates).
+
+| Project | Role in Catalyst | License | Upstream |
+| --- | --- | --- | --- |
+| Tokio | Async runtime | MIT | https://github.com/tokio-rs/tokio |
+| tokio-tungstenite | WebSocket client back to the panel | MIT | https://github.com/snapview/tokio-tungstenite |
+| rustls | TLS implementation | Apache-2.0 OR ISC OR MIT | https://github.com/rustls/rustls |
+| futures | Async combinators | MIT OR Apache-2.0 | https://github.com/rust-lang/futures-rs |
+| Serde | Serialization framework | MIT OR Apache-2.0 | https://github.com/serde-rs/serde |
+| serde_json | JSON encoding | MIT OR Apache-2.0 | https://github.com/serde-rs/json |
+| serde_yaml | YAML configuration | MIT OR Apache-2.0 | https://github.com/dtolnay/serde-yaml |
+| toml | TOML configuration | MIT OR Apache-2.0 | https://github.com/toml-rs/toml |
+| tracing | Structured diagnostics | MIT | https://github.com/tokio-rs/tracing |
+| tracing-subscriber | Log collection and formatting | MIT | https://github.com/tokio-rs/tracing |
+| once_cell | Lazy global state | MIT OR Apache-2.0 | https://github.com/matklad/once_cell |
+| thiserror | Error type derivation | MIT OR Apache-2.0 | https://github.com/dtolnay/thiserror |
+| uuid | Identifier generation | Apache-2.0 OR MIT | https://github.com/uuid-rs/uuid |
+| chrono | Timestamps and durations | MIT OR Apache-2.0 | https://github.com/chronotope/chrono |
+| regex | Log and config parsing | MIT OR Apache-2.0 | https://github.com/rust-lang/regex |
+| sha2 | Content hashing | MIT OR Apache-2.0 | https://github.com/RustCrypto/hashes |
+| aes-gcm | Authenticated encryption of stored secrets | Apache-2.0 OR MIT | https://github.com/RustCrypto/AEADs |
+| rand | Randomness for tokens and keys | MIT OR Apache-2.0 | https://github.com/rust-random/rand |
+| base64 | Base64 encoding | MIT OR Apache-2.0 | https://github.com/marshallpierce/rust-base64 |
+| sysinfo | Host CPU, memory, and disk metrics | MIT | https://github.com/GuillaumeGomez/sysinfo |
+| nix | Unix process, signal, and filesystem APIs | MIT | https://github.com/nix-rust/nix |
+| num_cpus | CPU discovery for resource limits | MIT OR Apache-2.0 | https://github.com/seanmonstar/num_cpus |
+| libc | Low-level system bindings | MIT OR Apache-2.0 | https://github.com/rust-lang/libc |
+| zeroize | Wipes secrets from memory | Apache-2.0 OR MIT | https://github.com/RustCrypto/utils |
+| reqwest | HTTPS client to the panel API | MIT OR Apache-2.0 | https://github.com/seanmonstar/reqwest |
+| containerd-client | containerd gRPC bindings | Apache-2.0 | https://github.com/containerd/rust-extensions |
+| Tonic | gRPC framework | MIT | https://github.com/hyperium/tonic |
+| Prost | Protobuf runtime and codegen | Apache-2.0 | https://github.com/tokio-rs/prost |
+| prost-types | Protobuf well-known types | Apache-2.0 | https://github.com/tokio-rs/prost |
+| russh | SSH server for node SFTP access | Apache-2.0 | https://github.com/warp-tech/russh |
+| russh-sftp | SFTP subsystem | Apache-2.0 | https://github.com/AspectUnk/russh-sftp |
+| ssh-key | SSH key parsing | Apache-2.0 OR MIT | https://github.com/RustCrypto/SSH |
+| anyhow | Application error handling | MIT OR Apache-2.0 | https://github.com/dtolnay/anyhow |
+| async-trait | Async trait methods | MIT OR Apache-2.0 | https://github.com/dtolnay/async-trait |
+| tempfile | Temporary directories in tests | MIT OR Apache-2.0 | https://github.com/Stebalien/tempfile |
+
+## Plugin SDK & MCP server
+
+| Project | Role in Catalyst | License | Upstream |
+| --- | --- | --- | --- |
+| Zod | Schema validation in the plugin SDK and MCP server | MIT | https://github.com/colinhacks/zod |
+| archiver | Packaging helper in the plugin SDK | MIT | https://github.com/archiverjs/node-archiver |
+| MCP TypeScript SDK | Model Context Protocol server implementation | MIT | https://github.com/modelcontextprotocol/typescript-sdk |
+| esbuild | Bundles the MCP server | MIT | https://github.com/evanw/esbuild |
+
+## Documentation site
+
+| Project | Role in Catalyst | License | Upstream |
+| --- | --- | --- | --- |
+| Astro | Static site framework for these docs | MIT | https://github.com/withastro/astro |
+| Starlight | Documentation theme built on Astro | MIT | https://github.com/withastro/starlight |
+| Sharp | Image processing during the docs build | Apache-2.0 | https://github.com/lovell/sharp |
+| Fontsource: DM Sans, JetBrains Mono, Oxanium | Self-hosted docs typefaces | OFL-1.1 | https://github.com/fontsource/font-files |
+
+## Build, test & release tooling
+
+Development-only dependencies shared across the monorepo.
+
+| Project | Role in Catalyst | License | Upstream |
+| --- | --- | --- | --- |
+| TypeScript | Type system and compiler | Apache-2.0 | https://github.com/microsoft/TypeScript |
+| DefinitelyTyped (`@types/*`) | Community type definitions | MIT | https://github.com/DefinitelyTyped/DefinitelyTyped |
+| Vite | Frontend dev server and bundler | MIT | https://github.com/vitejs/vite |
+| @vitejs/plugin-react | React integration for Vite | MIT | https://github.com/vitejs/vite-plugin-react |
+| Vitest | Unit test runner | MIT | https://github.com/vitest-dev/vitest |
+| @vitest/coverage-v8 | Coverage reporting | MIT | https://github.com/vitest-dev/vitest |
+| Playwright | End-to-end and screenshot tests | Apache-2.0 | https://github.com/microsoft/playwright |
+| Testing Library (react, jest-dom) | Component testing | MIT | https://github.com/testing-library/react-testing-library |
+| jsdom | DOM environment for tests | MIT | https://github.com/jsdom/jsdom |
+| ESLint | Linting | MIT | https://github.com/eslint/eslint |
+| @eslint/js | ESLint core configs | MIT | https://github.com/eslint/eslint |
+| typescript-eslint | TypeScript lint rules | MIT | https://github.com/typescript-eslint/typescript-eslint |
+| globals | Environment global definitions for ESLint | MIT | https://github.com/sindresorhus/globals |
+| eslint-config-prettier | Disables formatting rules that conflict with Prettier | MIT | https://github.com/prettier/eslint-config-prettier |
+| eslint-plugin-react-hooks | React hooks lint rules | MIT | https://github.com/facebook/react |
+| eslint-plugin-react-refresh | Fast-refresh lint rules | MIT | https://github.com/ArnaudBarre/eslint-plugin-react-refresh |
+| Prettier | Code formatting | MIT | https://github.com/prettier/prettier |
+| tsx | Runs TypeScript scripts and the dev server | MIT | https://github.com/privatenumber/tsx |
+| Husky | Git hooks | MIT | https://github.com/typicode/husky |
+| commitlint | Enforces conventional commit messages | MIT | https://github.com/conventional-changelog/commitlint |
+| i18next-cli | Extracts and verifies translation catalogs | MIT | https://github.com/i18next/i18next-cli |
+| PostCSS | CSS transformation pipeline | MIT | https://github.com/postcss/postcss |
+| Autoprefixer | Vendor prefixing | MIT | https://github.com/postcss/autoprefixer |
+| @tailwindcss/postcss | Tailwind PostCSS plugin | MIT | https://github.com/tailwindlabs/tailwindcss |
+| tailwindcss-animate | Animation utilities for Tailwind | MIT | https://github.com/jamiebuilds/tailwindcss-animate |
+| rollup-plugin-visualizer | Bundle size analysis | MIT | https://github.com/btd/rollup-plugin-visualizer |
+
+## GitHub Actions
+
+| Action | Role in Catalyst | License | Upstream |
+| --- | --- | --- | --- |
+| actions/checkout | Checks out the repository in CI | MIT | https://github.com/actions/checkout |
+| actions/cache | Caches dependencies between runs | MIT | https://github.com/actions/cache |
+| actions/upload-artifact | Uploads build and test artifacts | MIT | https://github.com/actions/upload-artifact |
+| actions/github-script | Scripted GitHub API steps | MIT | https://github.com/actions/github-script |
+| actions/attest-build-provenance | Signs release build provenance | MIT | https://github.com/actions/attest-build-provenance |
+| docker/setup-buildx-action | Sets up Buildx for image builds | Apache-2.0 | https://github.com/docker/setup-buildx-action |
+| docker/login-action | Authenticates to GHCR | Apache-2.0 | https://github.com/docker/login-action |
+| docker/build-push-action | Builds and pushes panel and agent images | Apache-2.0 | https://github.com/docker/build-push-action |
+| docker/metadata-action | Derives image tags and labels | Apache-2.0 | https://github.com/docker/metadata-action |
+| pnpm/action-setup | Installs the pnpm version CI uses | MIT | https://github.com/pnpm/action-setup |
+| dtolnay/rust-toolchain | Installs the Rust toolchain for the agent | MIT | https://github.com/dtolnay/rust-toolchain |
+| softprops/action-gh-release | Publishes GitHub releases | MIT | https://github.com/softprops/action-gh-release |
+| ossf/scorecard-action | OpenSSF Scorecard supply-chain checks | Apache-2.0 | https://github.com/ossf/scorecard-action |
+| zizmorcore/zizmor-action | Audits workflow files for security issues | MIT | https://github.com/zizmorcore/zizmor-action |
+| SocketDev/action | Dependency supply-chain scanning | MIT | https://github.com/SocketDev/action |
+
+## Supporting the projects
+
+The most valuable thing you can do with this list is use it. Pick a project
+Catalyst relies on and give something back:
+
+- **Star and share** the repositories above.
+- **Report bugs upstream** when you find a genuine defect in a dependency.
+- **Contribute** code, docs, or translations — many of these projects are
+  maintained by a handful of people.
+- **Sponsor** maintainers through the funding links on their repositories.
+
+If you believe a project is missing from this page, or a license here is wrong,
+open an issue or a pull request against
+[catalystctl/catalyst](https://github.com/catalystctl/catalyst).

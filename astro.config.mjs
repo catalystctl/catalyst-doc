@@ -249,7 +249,10 @@ export default defineConfig({
         },
         {
           label: 'Contributing',
-          items: [{ label: 'Docs Contributor Guide', slug: 'contributing/docs' }],
+          items: [
+            { label: 'Docs Contributor Guide', slug: 'contributing/docs' },
+            { label: 'Open Source & Credits', slug: 'contributing/open-source' },
+          ],
         },
       ],
     }),

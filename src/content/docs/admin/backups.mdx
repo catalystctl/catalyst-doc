@@ -79,6 +79,17 @@ With **local** or **stream** storage and no **backup allocation**, the create
 call fails `403` — *Backup allocation disabled. Configure S3 or SFTP to enable
 backups.* **S3** and **SFTP** servers skip that quota entirely.
 
+- **Storage mode** — **Local**, **S3**, **SFTP**, or **Stream
+  (backend-local)**; per-server settings override the `.env` default.
+- **Keep last N** and **Max age (days)** — retention; a backup is pruned when
+  either limit is exceeded (`0` means unlimited). A backup pinned with the
+  `backup.pin` permission is exempt from both rules and does not count toward
+  **Keep last N**.
+- **Create backup**, **Restore**, and **Delete** back up or roll back files.
+  Restoring requires the server to be stopped.
+- **backup.pin** — grant through a role to let a user pin backups so the
+  retention job never prunes them. Owners do not hold it implicitly.
+
 Pinning needs the `backup.pin` permission (**Pin backups (ignore retention
 limit)** in the role editor). Server ownership does not imply it: grant it
 through a role ([roles](/admin/roles/)) or to an individual

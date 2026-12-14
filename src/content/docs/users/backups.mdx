@@ -34,10 +34,13 @@ risky change — updates, new plugins, world edits, reinstalls.
    the list is empty).
 2. Optionally give it a name, for example `before-1.21-update`. Leave it blank
    and the panel generates one from the current timestamp.
-3. Leave **Compress backup (gzip)** checked unless you need a plain archive.
+3. If you hold the `backup.pin` permission, **Ignore limit** pins the backup:
+   it is exempt from the retention rules and is never deleted automatically
+   (see [Pin a backup](#pin-a-backup)).
+4. Leave **Compress backup (gzip)** checked unless you need a plain archive.
    Unchecking it writes an uncompressed `.tar`, which is faster to create and
    restore but larger on disk and slower to transfer.
-4. Select **Create backup** and wait for the status to reach **Completed**
+5. Select **Create backup** and wait for the status to reach **Completed**
    before stopping the server or changing files.
 
 ## Restore a backup
@@ -98,6 +101,24 @@ SFTP credentials additionally needs admin or node-manage access.
 - **Save settings** applies the change.
 
 A background job enforces these rules about every six hours.
+Backups that fall outside the rules are deleted automatically. To keep a backup
+forever, pin it: pinned backups are exempt.
+
+## Pin a backup
+
+Pinning exempts a backup from the retention rules above: the cleanup job never
+deletes it, and it does not count toward **Keep last N**. Use it for release
+snapshots or before a big migration.
+
+- When creating a backup, check **Ignore limit** (only shown when you hold the
+  `backup.pin` permission).
+- To pin or unpin an existing backup, use the **Pin** / **Unpin** action in the
+  list. A **Pinned** badge marks pinned backups.
+
+Pinning needs the `backup.pin` permission, which an administrator grants through
+a role. It is deliberately not implied by owning the server, because it bypasses
+the retention limit. Pinned backups still count against the storage allocation
+and can always be deleted by hand.
 
 When the server has no provider allocation, the tab warns: *"Provider backup
 allocation is not available for this server. Local and Stream storage modes

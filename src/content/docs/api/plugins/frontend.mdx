@@ -151,9 +151,19 @@ server's stored status, and the component renders even when the metrics stream
 is down — it is not gated on a live reading. The slot mounts only once the
 server record has loaded.
 
+Match the host readings (`type-overline` label, `type-numeric text-data`
+value, 1px meter) so the row stays one unit; `backup-gauge` is the reference
+implementation.
+
 [discord-oauth](https://github.com/catalystctl/catalyst-plugins/tree/main/discord-oauth)
-uses `profile-connections` for its link/unlink card. Any other slot name is
-accepted, stored, and never mounted — `sidebar-bottom` is one of those.
+uses `profile-connections` for its link/unlink card, and
+[backup-gauge](https://github.com/catalystctl/catalyst-plugins/tree/main/backup-gauge)
+uses `server-header-stats`. Any other slot name is accepted, stored, and never
+mounted — `sidebar-bottom` is one of those.
+
+Slots render from the plugin store, which bootstraps only for signed-in users
+holding `admin.read` (see [Data & permissions](/api/plugins/data/)). A slot
+component therefore appears for admins, not for every server owner.
 
 ### Who sees your UI
 
