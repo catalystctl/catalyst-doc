@@ -170,7 +170,11 @@ acceptance when any of these is true:
 | `permissions_grew` | The manifest declares a permission the accepted snapshot does not cover |
 | `disclaimer_updated` | The panel disclaimer text version changed |
 
-The enable body is `{ "enabled": true, "safety": { "disclaimerVersion": "1" } }`.
+The enable body is `{ "enabled": true, "safety": { "disclaimerVersion": "2" } }`.
+Version 2 corrected the execution-trust text for worker-runtime plugins, so
+plugins accepted under version 1 must be accepted again before they can be
+re-enabled.
+
 When consent is missing the panel responds `409` with `code:
 "SAFETY_CONSENT_REQUIRED"` and the permission list the dialog renders. The
 panel UI sends this; call it yourself only if you are driving enable through

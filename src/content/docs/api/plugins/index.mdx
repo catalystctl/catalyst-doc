@@ -38,10 +38,13 @@ instead.
 | License validation | Vendor-owned license checks and encrypted payloads |
 | Plugin-to-plugin calls | Named functions another plugin can invoke |
 
-Plugins run **in the panel process**. A thrown error in your code can take the
-backend down with it. There is no worker isolation to rely on: isolation is not
-implemented, so a manifest that declares `"runtime": "isolated"` is refused at
-load time instead of running in-process.
+By default plugins run **in the panel process** with full trust: a thrown error
+in your code can take the backend down with it, and the code can read the
+panel's database connection and secrets. Setting `"runtime": "isolated"` runs
+the backend entry in a worker thread on the panel host instead. The worker
+starts with an empty environment, so it cannot read `DATABASE_URL` or the auth
+secrets, but it still has native file, network and process access with the
+panel's OS privileges. The enable dialog discloses whichever model applies.
 
 ## The pieces
 

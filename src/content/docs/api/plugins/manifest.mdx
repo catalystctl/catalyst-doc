@@ -75,7 +75,7 @@ A plugin that fails validation does not load.
 | `events` | no | Map of event name → `{ "payload": object, "description"?: string }`. |
 | `authProviders` | no | Up to 8 sign-in buttons. See [Sign-in plugins](/api/plugins/auth/). |
 | `storageEngine` | no | `"legacy"` (default) or `"dedicated"`. See [Data](/api/plugins/data/). |
-| `runtime` | no | `"legacy"` (default) or `"isolated"`. Isolation is not implemented: a plugin that declares `"isolated"` is refused at load time (`isolated plugin execution is unavailable`), so leave the field unset. |
+| `runtime` | no | `"legacy"` (default) or `"isolated"`. `"isolated"` runs the backend entry in a worker thread with an empty environment (no panel secrets or database connection) but native file, network and process access. It requires a `backend.entry`; a plugin that declares `"isolated"` without one is refused at load time. |
 | `licensing` | no | Vendor-owned licensing declaration. Presence of the block declares the phone-home and is disclosed before enable. `licenseServer` is required inside it. See [Plugin licensing](/api/plugins/licensing/). |
 
 Unknown top-level keys are stripped by the schema. Do not hide required
