@@ -15,7 +15,10 @@ sources:
   - catalyst-backend/src/lib/permissions-catalog.ts
   - catalyst-frontend/src/components/backups/
   - catalyst-docker/.env.example
-last_verified: '2026-10-20'
+  - catalyst-docker/docker-compose.yml
+  - catalyst-backend/scripts/panel-db-backup.sh
+  - catalyst-backend/scripts/panel-db-restore.sh
+last_verified: '2026-12-15'
 ---
 
 Two different things need backing up, with different tools and rhythms. The
@@ -34,6 +37,62 @@ this page owns the schedule and the fleet-wide storage settings.
 - Retain enough history to survive a weekend discovery (7–30 days is typical).
 - **Restore-test quarterly** into a scratch environment
   ([the recovery drill](/admin/disaster-recovery/)).
+
+### Automated dumps (compose sidecar)
+
+Server backups never include the panel database. The compose stack runs a
+`postgres-backup` sidecar next to `postgres` that writes a
+`pg_dump --format=custom` archive and a SHA-256 checksum file into the
+`catalyst-panel-db-backups` volume on a schedule:
+
+| Variable | Default | Meaning |
+|----------|---------|---------|
+| `PANEL_DB_BACKUP_INTERVAL_SECONDS` | `86400` | Seconds between dumps. |
+| `PANEL_DB_BACKUP_RETENTION_DAYS` | `7` | Dumps older than this are pruned (`0` keeps all). |
+| `PANEL_DB_BACKUP_DIR` | `/var/backups/catalyst-panel` | Dump directory inside the container. |
+
+1. Check that the latest dump is recent:
+
+   ```bash
+   docker compose exec postgres-backup sh -c \
+     'ls -lt /var/backups/catalyst-panel/catalyst-panel-*.dump | head'
+   ```
+
+2. Copy the volume off the panel host regularly:
+
+   ```bash
+   docker run --rm -v catalyst-docker_catalyst-panel-db-backups:/backups:ro \
+     -v "$PWD:/out" alpine tar czf /out/panel-backups.tgz -C /backups .
+   ```
+
+### Manual dump
+
+From `catalyst-backend`, with `DATABASE_URL` pointing at the panel database:
+
+```bash
+pnpm run db:backup
+```
+
+This writes `catalyst-panel-<UTC timestamp>.dump` and a `.sha256` file to
+`/var/backups/catalyst-panel` (override with `PANEL_DB_BACKUP_DIR`).
+
+### Restore a dump
+
+:::caution
+A restore replaces the panel database. Stop the backend first so nothing
+writes during the restore.
+:::
+
+```bash
+cd catalyst-backend
+scripts/panel-db-restore.sh \
+  --file /var/backups/catalyst-panel/catalyst-panel-20261215T030000Z.dump \
+  --target-url "$DATABASE_URL"
+```
+
+The script verifies the checksum, then runs `pg_restore --clean --if-exists
+--single-transaction`. Start the backend afterwards; it applies any migrations
+newer than the dump on startup.
 
 ## 2. Choose the fleet-wide backup backend
 
