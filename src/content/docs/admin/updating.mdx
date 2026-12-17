@@ -15,7 +15,7 @@ sources:
   - catalyst-docker/update.sh
   - catalyst-backend/docker-entrypoint.sh
   - install.sh
-last_verified: '2026-10-20'
+last_verified: '2026-12-17'
 ---
 
 ## Prerequisites
@@ -118,12 +118,14 @@ Watch the backend logs until migrations finish (`docker compose logs -f backend`
 The backend runs `prisma migrate deploy` on every container start
 (`catalyst-backend/docker-entrypoint.sh`). If a migration fails, the entrypoint
 logs `migrate deploy failed`, refuses a destructive `db push` (unless
-`ALLOW_DATA_LOSS=1` is set) and starts the backend anyway — which then errors at
-runtime on the missing schema. Recover in this order.
+`ALLOW_DATA_LOSS=1` is set) and exits non-zero, so the backend stays down until
+the failed migration is resolved. Every later boot then fails with Prisma
+`P3009` until you do. Recover in this order.
 
 1. **Take a dump first**, even if the panel is down — the pre-update backup is
    the supported rollback ([disaster recovery](/admin/disaster-recovery/)).
-2. **Read the failure.**
+2. **Read the first failure.** Later boots only repeat `P3009`; the first boot
+   logs the statement and row that actually failed:
    ```bash
    docker compose logs backend | grep -A 20 -i migration
    ```
@@ -138,15 +140,28 @@ runtime on the missing schema. Recover in this order.
    LIMIT 5;
    ```
    A row with `finished_at` NULL and `rolled_back_at` NULL is the failed
-   migration.
-4. **Fix the cause, then re-run.** Most failures are a transient lock, a
-   version/env mismatch, or a full disk. Once fixed, recreating the backend
-   re-runs the deploy:
+   migration. Prisma will not apply anything after it until that row is marked
+   rolled back.
+4. **Mark it rolled back** with Prisma inside the backend image (use
+   `--entrypoint prisma` so the entrypoint does not run `migrate deploy`
+   first):
+   ```bash
+   docker compose run --rm --entrypoint prisma backend \
+     migrate resolve --rolled-back <migration-name> \
+     --config prisma/prisma.config.ts
+   ```
+5. **Fix the cause, then restart the backend.** Most failures are a transient
+   lock, a full disk, or data the migration's new constraint rejects. A
+   migration is not wrapped in a transaction, so statements before the failing
+   one were already committed: a corrected migration that is safe to run twice
+   (the 1.97 data-layer migration is) completes, and one that is not re-fails
+   on `already exists` — in that case go to step 6. Restarting the backend
+   reruns `migrate deploy`:
    ```bash
    docker compose up -d backend
    docker compose logs -f backend
    ```
-5. **If it still fails, restore the pre-update dump** and redeploy the previous
+6. **If it still fails, restore the pre-update dump** and redeploy the previous
    release. That is the rollback the panel supports.
 
 :::caution
@@ -155,7 +170,9 @@ Never edit or delete an already-applied migration, and do not hand-edit
 Prisma's own `prisma migrate resolve --rolled-back <name>` from inside the
 backend image — then redeploy. Setting `ALLOW_DATA_LOSS=1` makes the entrypoint
 fall back to `prisma db push --accept-data-loss`, which can drop columns; use it
-only on a throwaway database.
+only on a throwaway database. `ALLOW_MIGRATE_CONTINUE=1` starts the backend
+against the unmigrated schema, which then fails at runtime on missing columns —
+use it only to get a single boot for diagnosis.
 :::
 
 ## Related
